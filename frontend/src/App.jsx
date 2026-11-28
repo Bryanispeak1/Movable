@@ -11,6 +11,10 @@ import { useState, useEffect } from "react";
 // Inside your App component, right before return:
 
 function App() {
+  const timer = setTimeout(() => {
+  setShowSplash(false);
+  sessionStorage.setItem("hasSeenIntro", "true");
+}, 1300);
   const [showSplash, setShowSplash] = useState(
   () => !sessionStorage.getItem("hasSeenIntro")
 );
