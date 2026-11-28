@@ -299,3 +299,8 @@ body {
     height: 260px;
   }
 }
+.anime-synopsis {
+  max-height: 150px;
+  overflow-y: auto;
+  padding-right: 6px;
+}

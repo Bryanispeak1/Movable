@@ -1,79 +1,73 @@
 import { useState, useEffect } from "react";
 import Moviecard from "../components/Moviecard";
-import { getTopAnime, searchAnime } from "../services/animeApi";
 
-const mapJikanAnime = (items = []) =>
-  items.map((item) => ({
-    id: item.mal_id,
-    idMal: item.mal_id,
-    episodes: item.episodes,
-    title: item.title_english || item.title || "Untitled",
-    poster_path: item.images?.jpg?.large_image_url || item.images?.jpg?.image_url || "",
-  }));
-
-const fetchJikanTop = async () => {
-  const res = await fetch("https://api.jikan.moe/v4/top/anime?page=1&limit=20&sfw=true");
-  if (!res.ok) throw new Error(`Jikan error: ${res.status}`);
-  const json = await res.json();
-  return mapJikanAnime(json.data);
+const isAnimationShow = (show) => {
+  if (!show) return false;
+  const genres = Array.isArray(show.genres) ? show.genres : [];
+  return show.type === "Animation" || genres.includes("Animation");
 };
 
-const fetchJikanSearch = async (query) => {
+const mapTvmazeShows = (items = []) =>
+  items.map((entry) => {
+    const show = entry.show || entry;
+    const cleanSummary = show.summary
+      ? show.summary.replace(/<[^>]+>/g, "").trim()
+      : "No description available for this title.";
+
+    return {
+      id: show.id,
+      title: show.name || "Untitled",
+      poster_path: show.image?.medium || show.image?.original || "",
+      release_date: show.premiered || "",
+      rating: show.rating?.average ?? null,
+      network: show.network?.name || show.webChannel?.name || "",
+      synopsis: cleanSummary,
+    };
+  });
+
+const fetchTvmazeAnimeList = async () => {
+  const res = await fetch("https://api.tvmaze.com/shows?page=0");
+  if (!res.ok) throw new Error(`TVmaze error: ${res.status}`);
+  const data = await res.json();
+  const animated = (data || []).filter(isAnimationShow);
+  return mapTvmazeShows(animated.slice(0, 20));
+};
+
+const fetchTvmazeAnimeSearch = async (query) => {
   const encoded = encodeURIComponent(query.trim());
-  const res = await fetch(`https://api.jikan.moe/v4/anime?q=${encoded}&page=1&limit=20&sfw=true`);
-  if (!res.ok) throw new Error(`Jikan error: ${res.status}`);
-  const json = await res.json();
-  return mapJikanAnime(json.data);
+  const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encoded}`);
+  if (!res.ok) throw new Error(`TVmaze error: ${res.status}`);
+  const data = await res.json();
+  const animatedEntries = (data || []).filter((entry) =>
+    isAnimationShow(entry.show || entry)
+  );
+  const chosen = animatedEntries.length > 0 ? animatedEntries : data || [];
+  return mapTvmazeShows(chosen.slice(0, 20));
 };
 
 function Anime() {
-  const [selectedAnime, setSelectedAnime] = useState(null);
-  const [streamActive, setStreamActive] = useState(false);
-  const [currentEpisode, setCurrentEpisode] = useState(1);
-  const [audioType, setAudioType] = useState("sub");
-  const [server, setServer] = useState("vidlink");
+  const [selectedItem, setSelectedItem] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [animeList, setAnimeList] = useState([]);
+  const [items, setItems] = useState([]);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const loadTopAnime = async () => {
+    const loadAnime = async () => {
       try {
-        const popularAnime = await getTopAnime();
-        setAnimeList(popularAnime);
+        const list = await fetchTvmazeAnimeList();
+        setItems(list);
         setError(null);
       } catch (err) {
-        console.log("AniList failed, trying Jikan:", err);
-        try {
-          const fallbackAnime = await fetchJikanTop();
-          setAnimeList(fallbackAnime);
-          setError(null);
-        } catch (fallbackErr) {
-          console.log("Jikan also failed:", fallbackErr);
-          setError("Failed to load anime. Check your network and try again.");
-        }
+        console.log("TVmaze anime load failed:", err);
+        setError("Failed to load anime shows. Check your connection and try again.");
       } finally {
         setLoading(false);
       }
     };
 
-    loadTopAnime();
+    loadAnime();
   }, []);
-
-  const handleSelectAnime = (anime) => {
-    setCurrentEpisode(1);
-    setAudioType("sub");
-    setServer("vidlink");
-    setStreamActive(false);
-    setSelectedAnime(anime);
-  };
-
-  const handleCloseModal = () => {
-    setSelectedAnime(null);
-    setStreamActive(false);
-    setCurrentEpisode(1);
-  };
 
   const handleSearch = async (e) => {
     e.preventDefault();
@@ -82,38 +76,23 @@ function Anime() {
     setLoading(true);
     setError(null);
     try {
-      const results = await searchAnime(searchQuery);
-      setAnimeList(results);
+      const results = await fetchTvmazeAnimeSearch(searchQuery);
+      setItems(results);
     } catch (err) {
-      console.log("AniList search failed, trying Jikan:", err);
-      try {
-        const fallbackResults = await fetchJikanSearch(searchQuery);
-        setAnimeList(fallbackResults);
-      } catch (fallbackErr) {
-        console.log("Jikan search also failed:", fallbackErr);
-        setError("Failed to search anime. Check your network and try again.");
-      }
+      console.log("TVmaze anime search failed:", err);
+      setError("Failed to search anime shows. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
     setSearchQuery("");
   };
 
-  const maxEpisodes = selectedAnime?.episodes || 24;
-  const malId = selectedAnime?.idMal || selectedAnime?.id;
-
-  const embedUrl = !selectedAnime
-    ? ""
-    : server === "vidlink"
-    ? `https://vidlink.pro/anime/${malId}/${currentEpisode}/${audioType}?fallback=true`
-    : `https://2anime.xyz/embed/${malId}-episode-${currentEpisode}`;
-
   return (
     <div className="home">
       <form onSubmit={handleSearch} className="search-form">
         <input
           type="text"
-          placeholder="Search for Anime......."
+          placeholder="Search for anime......."
           className="search-input"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -129,156 +108,57 @@ function Anime() {
         <div className="loading">Loading......</div>
       ) : (
         <div className="movies-grid">
-          {animeList.map((anime) => (
+          {items.map((item) => (
             <Moviecard
-              movie={anime}
-              key={anime.id}
-              onSelect={handleSelectAnime}
+              movie={item}
+              key={item.id}
+              onSelect={(chosen) => setSelectedItem(chosen)}
             />
           ))}
         </div>
       )}
 
-      {selectedAnime && (
-        <div className="player-modal" onClick={handleCloseModal}>
-          <div
-            className="player-content"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {selectedItem && (
+        <div className="player-modal" onClick={() => setSelectedItem(null)}>
+          <div className="player-content" onClick={(e) => e.stopPropagation()}>
             <div className="player-header">
               <div>
-                <h3>
-                  {selectedAnime.title} — Ep {currentEpisode}
-                </h3>
+                <h3>{selectedItem.title}</h3>
                 <span className="player-meta">
-                  {audioType.toUpperCase()} • MAL ID: {malId}
-                  {selectedAnime.episodes ? ` • ${selectedAnime.episodes} Eps` : ""}
+                  {selectedItem.release_date ? `${selectedItem.release_date.slice(0, 4)}` : "Catalog Entry"}
+                  {selectedItem.network ? ` • ${selectedItem.network}` : ""}
+                  {selectedItem.rating ? ` • Rating: ${selectedItem.rating}` : ""}
                 </span>
               </div>
-              <button type="button" onClick={handleCloseModal}>
+              <button type="button" onClick={() => setSelectedItem(null)}>
                 X
               </button>
             </div>
 
-            <div className="episode-controls">
-              <button
-                type="button"
-                disabled={currentEpisode <= 1}
-                onClick={() => setCurrentEpisode((ep) => Math.max(1, ep - 1))}
-              >
-                Prev Ep
-              </button>
-
-              <span>
-                Episode {currentEpisode}
-                {selectedAnime.episodes ? ` / ${selectedAnime.episodes}` : ""}
-              </span>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setAudioType((prev) => (prev === "sub" ? "dub" : "sub"))
-                }
-              >
-                {audioType.toUpperCase()}
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setServer((prev) =>
-                    prev === "vidlink" ? "backup" : "vidlink"
-                  )
-                }
-              >
-                Server: {server === "vidlink" ? "Vidlink" : "Backup"}
-              </button>
-
-              <button
-                type="button"
-                disabled={currentEpisode >= maxEpisodes}
-                onClick={() =>
-                  setCurrentEpisode((ep) => Math.min(maxEpisodes, ep + 1))
-                }
-              >
-                Next Ep
-              </button>
-
-              <button
-                type="button"
-                className="play-stream-btn"
-                onClick={() => setStreamActive(true)}
-              >
-                {streamActive ? "Reload Stream" : "Play Stream"}
-              </button>
-
-              {streamActive && (
-                <button
-                  type="button"
-                  onClick={() => setStreamActive(false)}
-                >
-                  Stop Frame
-                </button>
-              )}
-            </div>
-
             <div className="custom-player-stage">
-              {!streamActive ? (
-                <div className="player-preview-card">
-                  {selectedAnime.poster_path && (
-                    <img
-                      src={selectedAnime.poster_path}
-                      alt={selectedAnime.title}
-                      className="player-preview-poster"
-                    />
-                  )}
-                  <div className="player-preview-details">
-                    <h4>
-                      {selectedAnime.title} — Episode {currentEpisode}
-                    </h4>
-                    <p>
-                      Pick your episode, SUB/DUB audio, or server above, then press Play Stream to mount the player—or open directly in a new tab if blocked.
-                    </p>
-                    <div className="player-preview-actions">
-                      <button
-                        type="button"
-                        className="play-stream-btn"
-                        onClick={() => setStreamActive(true)}
-                      >
-                        Play Stream
-                      </button>
-                      <a
-                        href={embedUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="player-external-link"
-                      >
-                        Open in New Tab
-                      </a>
-                    </div>
+              <div className="player-preview-card">
+                {selectedItem.poster_path && (
+                  <img
+                    src={selectedItem.poster_path}
+                    alt={selectedItem.title}
+                    className="player-preview-poster"
+                  />
+                )}
+                <div className="player-preview-details">
+                  <h4>{selectedItem.title}</h4>
+                  <p className="anime-synopsis">{selectedItem.synopsis}</p>
+                  <div className="player-preview-actions">
+                    <button
+                      type="button"
+                      className="player-external-link"
+                      onClick={() => setSelectedItem(null)}
+                    >
+                      Close Preview
+                    </button>
                   </div>
                 </div>
-              ) : (
-                <iframe
-                  key={`${selectedAnime.id}-${currentEpisode}-${audioType}-${server}`}
-                  src={embedUrl}
-                  title={`${selectedAnime.title} Episode ${currentEpisode} (${audioType})`}
-                  width="100%"
-                  height="460"
-                  frameBorder="0"
-                  allow="autoplay; fullscreen; picture-in-picture"
-                  allowFullScreen
-                />
-              )}
+              </div>
             </div>
-
-            <p className="embed-fallback-note">
-              Stuck or blocked? Switch server, toggle SUB/DUB, or{" "}
-              <a href={embedUrl} target="_blank" rel="noopener noreferrer">
-                open stream in a new tab
-              </a>
-              .
-            </p>
           </div>
         </div>
       )}
