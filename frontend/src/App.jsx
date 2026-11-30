@@ -7,18 +7,20 @@ import { MovieProvider } from './contexts/MovieContext'
 import Watchlist from './pages/watchlist'
 import Anime from './pages/Anime'
 import { useState, useEffect } from "react";
+import SplashScreen from "./components/SplashScreen";
 
 // Inside your App component, right before return:
 
 function App() {
+   const [showSplash, setShowSplash] = useState(true);(
+  () => !sessionStorage.getItem("hasSeenIntro")
+);
+
   const timer = setTimeout(() => {
   setShowSplash(false);
   sessionStorage.setItem("hasSeenIntro", "true");
 }, 1300);
-  const [showSplash, setShowSplash] = useState(
-  () => !sessionStorage.getItem("hasSeenIntro")
-);
-
+ 
 useEffect(() => {
   if (!showSplash) return;
   const timer = setTimeout(() => {
