@@ -13,19 +13,27 @@ function Home() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const controller = new AbortController();
     const loadPopularMovies = async () => {
       try {
-        const popularMovies = await getPopularMovies();
-        setMovies(popularMovies);
+        const popularMovies = await getPopularMovies(controller.signal);
+        if (!controller.signal.aborted) {
+          setMovies(popularMovies);
+        }
       } catch (err) {
-        console.log(err);
-        setError("Failed to load movies. Check your internet connection and try again.");
+        if (!controller.signal.aborted && err.name !== "AbortError") {
+          console.log(err);
+          setError("Failed to load movies. Check your internet connection and try again.");
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
 
     loadPopularMovies();
+    return () => controller.abort();
   }, []);
 
   const handleSelectMovie = (movie) => {
@@ -49,13 +57,13 @@ function Home() {
       const searchResults = await searchMovies(searchQuery);
       setMovies(searchResults);
       setError(null);
+      setSearchQuery("");
     } catch (err) {
       console.log(err);
       setError("Failed to search movies. Check your internet connection and try again.");
     } finally {
       setLoading(false);
     }
-    setSearchQuery("");
   };
 
   const movieEmbedUrl = selectedMovie
@@ -65,7 +73,7 @@ function Home() {
     : "";
 
   const releaseYear = selectedMovie?.release_date
-    ? selectedMovie.release_date.slice(0, 4)
+    ? selectedMovie.release_date.split("-")[0]
     : selectedMovie?.year || "";
 
   return (

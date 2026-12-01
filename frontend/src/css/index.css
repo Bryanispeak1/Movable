@@ -1,7 +1,20 @@
+:root {
+  --bg-surface: #121520;
+  --bg-elevated: #181c2b;
+  --border-subtle: #262b3d;
+  --accent: #e50914;
+  --accent-hover: #ff2a36;
+  --text-primary: #f4f6fb;
+  --text-muted: #9ba4be;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+}
+
 body {
   margin: 0;
   background-color: #0b0d14;
-  color: #f4f6fb;
+  color: var(--text-primary);
   font-family: system-ui, -apple-system, sans-serif;
 }
 
